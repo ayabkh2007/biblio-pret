@@ -3,6 +3,9 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { BookModule } from './book/book.module.js';
+import { MemberModule } from './member/member.module.js';
+import { LoanModule } from './loan/loan.module.js';
 
 @Module({
   imports: [
@@ -23,6 +26,9 @@ import { AppService } from './app.service.js';
         },
       }),
     }),
+    BookModule,
+    MemberModule,
+    LoanModule,
   ],
   controllers: [AppController],
   providers: [AppService],
