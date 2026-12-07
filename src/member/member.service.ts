@@ -1,9 +1,16 @@
 
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
+
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, IsNull } from 'typeorm';
 
 import { Member } from './entities/member.entity.js';
+import { Loan } from '../loan/entities/loan.entity.js';
+
 import { CreateMemberDto } from './dto/create-member.dto.js';
 import { UpdateMemberDto } from './dto/update-member.dto.js';
 
@@ -12,6 +19,9 @@ export class MemberService {
   constructor(
     @InjectRepository(Member)
     private memberRepository: Repository<Member>,
+
+    @InjectRepository(Loan)
+    private loanRepository: Repository<Loan>,
   ) {}
 
   async create(createMemberDto: CreateMemberDto) {
@@ -41,6 +51,20 @@ export class MemberService {
 
   async remove(id: number) {
     const member = await this.findOne(id);
+
+    const activeLoan = await this.loanRepository.findOne({
+      where: {
+        member: { id },
+        returnedAt: IsNull(),
+      },
+    });
+
+    if (activeLoan) {
+      throw new ConflictException(
+        'Impossible de supprimer ce membre : emprunt en cours',
+      );
+    }
+
     return await this.memberRepository.remove(member);
   }
 }
