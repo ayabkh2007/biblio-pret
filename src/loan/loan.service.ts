@@ -31,6 +31,7 @@ export class LoanService {
     private dataSource: DataSource,
   ) {}
 
+  // CREATION D'UN EMPRUNT : RM1 à RM6
   async create(createLoanDto: CreateLoanDto) {
     return await this.dataSource.transaction(async (manager) => {
       const bookRepo = manager.getRepository(Book);
@@ -86,7 +87,7 @@ export class LoanService {
         );
       }
 
-      // RM5 : date limite automatique à 14 jours
+      // RM5 : date limite à 14 jours
       const borrowedAt = new Date();
       const dueDate = new Date(borrowedAt);
       dueDate.setDate(dueDate.getDate() + 14);
@@ -108,6 +109,38 @@ export class LoanService {
     });
   }
 
+  // RM7 : RETOUR D'UN LIVRE ET RESTAURATION DU STOCK
+  async returnLoan(id: number) {
+    return await this.dataSource.transaction(async (manager) => {
+      const loanRepo = manager.getRepository(Loan);
+      const bookRepo = manager.getRepository(Book);
+
+      const loan = await loanRepo.findOne({
+        where: { id },
+        relations: {
+          book: true,
+          member: true,
+        },
+      });
+
+      if (!loan) {
+        throw new NotFoundException('Emprunt introuvable');
+      }
+
+      if (loan.returnedAt !== null) {
+        throw new ConflictException('Ce livre est déjà retourné');
+      }
+
+      loan.returnedAt = new Date();
+      loan.book.availableCopies += 1;
+
+      await bookRepo.save(loan.book);
+
+      return await loanRepo.save(loan);
+    });
+  }
+
+  // LISTE DES EMPRUNTS
   async findAll() {
     return await this.loanRepository.find({
       relations: {
@@ -117,6 +150,7 @@ export class LoanService {
     });
   }
 
+  // RECHERCHER UN EMPRUNT
   async findOne(id: number) {
     const loan = await this.loanRepository.findOne({
       where: { id },

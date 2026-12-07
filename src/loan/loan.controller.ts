@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Body,
   Param,
   ParseIntPipe,
@@ -28,5 +29,10 @@ export class LoanController {
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.loanService.findOne(id);
+  }
+
+  @Patch(':id/return')
+  returnLoan(@Param('id', ParseIntPipe) id: number) {
+    return this.loanService.returnLoan(id);
   }
 }
