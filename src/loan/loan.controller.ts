@@ -1,7 +1,15 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Param,
+  ParseIntPipe,
+} from '@nestjs/common';
+
 import { LoanService } from './loan.service.js';
 import { CreateLoanDto } from './dto/create-loan.dto.js';
-import { UpdateLoanDto } from './dto/update-loan.dto.js';
 
 @Controller('loan')
 export class LoanController {
@@ -18,17 +26,7 @@ export class LoanController {
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.loanService.findOne(+id);
-  }
-
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() updateLoanDto: UpdateLoanDto) {
-    return this.loanService.update(+id, updateLoanDto);
-  }
-
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.loanService.remove(+id);
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.loanService.findOne(id);
   }
 }

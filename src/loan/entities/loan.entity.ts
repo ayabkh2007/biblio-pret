@@ -3,7 +3,7 @@ import {
   Entity,
   PrimaryGeneratedColumn,
   Column,
-  ManyToOne
+  ManyToOne,
 } from 'typeorm';
 
 import { Book } from '../../book/entities/book.entity.js';
@@ -11,7 +11,6 @@ import { Member } from '../../member/entities/member.entity.js';
 
 @Entity()
 export class Loan {
-
   @PrimaryGeneratedColumn()
   id: number;
 
@@ -28,14 +27,13 @@ export class Loan {
   dueDate: Date;
 
   @Column({ type: 'date', nullable: true })
-  returnedAt: Date;
+  returnedAt: Date | null;
 
   @Column({
     type: 'decimal',
     precision: 5,
     scale: 2,
-    default: 0
+    default: 0,
   })
   penalty: number;
-
 }
