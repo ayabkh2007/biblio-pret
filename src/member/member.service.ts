@@ -1,26 +1,46 @@
-import { Injectable } from '@nestjs/common';
+
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+
+import { Member } from './entities/member.entity.js';
 import { CreateMemberDto } from './dto/create-member.dto.js';
 import { UpdateMemberDto } from './dto/update-member.dto.js';
 
 @Injectable()
 export class MemberService {
-  create(createMemberDto: CreateMemberDto) {
-    return 'This action adds a new member';
+  constructor(
+    @InjectRepository(Member)
+    private memberRepository: Repository<Member>,
+  ) {}
+
+  async create(createMemberDto: CreateMemberDto) {
+    const member = this.memberRepository.create(createMemberDto);
+    return await this.memberRepository.save(member);
   }
 
-  findAll() {
-    return `This action returns all member`;
+  async findAll() {
+    return await this.memberRepository.find();
   }
 
-  findOne(id: number) {
-    return `This action returns a #${id} member`;
+  async findOne(id: number) {
+    const member = await this.memberRepository.findOneBy({ id });
+
+    if (!member) {
+      throw new NotFoundException('Adhérent introuvable');
+    }
+
+    return member;
   }
 
-  update(id: number, updateMemberDto: UpdateMemberDto) {
-    return `This action updates a #${id} member`;
+  async update(id: number, updateMemberDto: UpdateMemberDto) {
+    const member = await this.findOne(id);
+    Object.assign(member, updateMemberDto);
+    return await this.memberRepository.save(member);
   }
 
-  remove(id: number) {
-    return `This action removes a #${id} member`;
+  async remove(id: number) {
+    const member = await this.findOne(id);
+    return await this.memberRepository.remove(member);
   }
 }
