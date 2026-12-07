@@ -31,7 +31,7 @@ export class LoanService {
     private dataSource: DataSource,
   ) {}
 
-  // CREATION D'UN EMPRUNT : RM1 à RM6
+  // RM1 à RM6 : CREATION D'UN EMPRUNT
   async create(createLoanDto: CreateLoanDto) {
     return await this.dataSource.transaction(async (manager) => {
       const bookRepo = manager.getRepository(Book);
@@ -109,18 +109,16 @@ export class LoanService {
     });
   }
 
-  // RM7 : RETOUR D'UN LIVRE ET RESTAURATION DU STOCK
+  // RM7, RM8, RM9 : RETOUR, PENALITE ET SUSPENSION
   async returnLoan(id: number) {
     return await this.dataSource.transaction(async (manager) => {
       const loanRepo = manager.getRepository(Loan);
       const bookRepo = manager.getRepository(Book);
+      const memberRepo = manager.getRepository(Member);
 
       const loan = await loanRepo.findOne({
         where: { id },
-        relations: {
-          book: true,
-          member: true,
-        },
+        relations: { book: true, member: true },
       });
 
       if (!loan) {
@@ -131,7 +129,36 @@ export class LoanService {
         throw new ConflictException('Ce livre est déjà retourné');
       }
 
-      loan.returnedAt = new Date();
+      const returnedAt = new Date();
+      const dueDate = new Date(loan.dueDate);
+
+      const returnedDay = Date.UTC(
+        returnedAt.getFullYear(),
+        returnedAt.getMonth(),
+        returnedAt.getDate(),
+      );
+
+      const dueDay = Date.UTC(
+        dueDate.getFullYear(),
+        dueDate.getMonth(),
+        dueDate.getDate(),
+      );
+
+      const lateDays = Math.max(
+        0,
+        Math.floor((returnedDay - dueDay) / 86400000),
+      );
+
+      // RM8 : 0,50 € par jour, maximum 10 €
+      loan.penalty = Math.min(lateDays * 0.5, 10);
+
+      // RM9 : suspension après plus de 7 jours de retard
+      if (lateDays > 7) {
+        loan.member.status = MemberStatus.SUSPENDED;
+        await memberRepo.save(loan.member);
+      }
+
+      loan.returnedAt = returnedAt;
       loan.book.availableCopies += 1;
 
       await bookRepo.save(loan.book);
