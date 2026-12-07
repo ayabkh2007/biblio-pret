@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull } from 'typeorm';
+import { Repository, IsNull, DataSource } from 'typeorm';
 
 import { Loan } from './entities/loan.entity.js';
 import { Book } from '../book/entities/book.entity.js';
@@ -27,69 +27,85 @@ export class LoanService {
 
     @InjectRepository(Member)
     private memberRepository: Repository<Member>,
+
+    private dataSource: DataSource,
   ) {}
 
   async create(createLoanDto: CreateLoanDto) {
-    const book = await this.bookRepository.findOneBy({
-      id: createLoanDto.bookId,
+    return await this.dataSource.transaction(async (manager) => {
+      const bookRepo = manager.getRepository(Book);
+      const memberRepo = manager.getRepository(Member);
+      const loanRepo = manager.getRepository(Loan);
+
+      const book = await bookRepo.findOneBy({
+        id: createLoanDto.bookId,
+      });
+
+      if (!book) {
+        throw new NotFoundException('Livre introuvable');
+      }
+
+      if (book.availableCopies <= 0) {
+        throw new ConflictException('Aucun exemplaire disponible');
+      }
+
+      const member = await memberRepo.findOneBy({
+        id: createLoanDto.memberId,
+      });
+
+      if (!member) {
+        throw new NotFoundException('Membre introuvable');
+      }
+
+      if (member.status === MemberStatus.SUSPENDED) {
+        throw new ForbiddenException('Membre suspendu');
+      }
+
+      const activeLoans = await loanRepo.count({
+        where: {
+          member: { id: member.id },
+          returnedAt: IsNull(),
+        },
+      });
+
+      if (activeLoans >= 3) {
+        throw new ConflictException('Maximum 3 emprunts en cours');
+      }
+
+      const existingLoan = await loanRepo.findOne({
+        where: {
+          member: { id: member.id },
+          book: { id: book.id },
+          returnedAt: IsNull(),
+        },
+      });
+
+      if (existingLoan) {
+        throw new ConflictException(
+          'Ce livre est déjà emprunté par ce membre',
+        );
+      }
+
+      // RM5 : date limite automatique à 14 jours
+      const borrowedAt = new Date();
+      const dueDate = new Date(borrowedAt);
+      dueDate.setDate(dueDate.getDate() + 14);
+
+      // RM6 : diminution du stock
+      book.availableCopies -= 1;
+      await bookRepo.save(book);
+
+      const loan = loanRepo.create({
+        book,
+        member,
+        borrowedAt,
+        dueDate,
+        returnedAt: null,
+        penalty: 0,
+      });
+
+      return await loanRepo.save(loan);
     });
-
-    if (!book) {
-      throw new NotFoundException('Livre introuvable');
-    }
-
-    if (book.availableCopies <= 0) {
-      throw new ConflictException('Aucun exemplaire disponible');
-    }
-
-    const member = await this.memberRepository.findOneBy({
-      id: createLoanDto.memberId,
-    });
-
-    if (!member) {
-      throw new NotFoundException('Membre introuvable');
-    }
-
-    if (member.status === MemberStatus.SUSPENDED) {
-      throw new ForbiddenException('Membre suspendu');
-    }
-
-    const activeLoans = await this.loanRepository.count({
-      where: {
-        member: { id: member.id },
-        returnedAt: IsNull(),
-      },
-    });
-
-    if (activeLoans >= 3) {
-      throw new ConflictException('Maximum 3 emprunts en cours');
-    }
-
-    const existingLoan = await this.loanRepository.findOne({
-      where: {
-        member: { id: member.id },
-        book: { id: book.id },
-        returnedAt: IsNull(),
-      },
-    });
-
-    if (existingLoan) {
-      throw new ConflictException('Ce livre est déjà emprunté par ce membre');
-    }
-
-    const borrowedAt = new Date();
-    const dueDate = new Date();
-    dueDate.setDate(dueDate.getDate() + 14);
-
-    const loan = this.loanRepository.create();
-    loan.book = book;
-    loan.member = member;
-    loan.borrowedAt = borrowedAt;
-    loan.dueDate = dueDate;
-    loan.returnedAt = null;
-    loan.penalty = 0;
-
-    return await this.loanRepository.save(loan);
   }
 
   async findAll() {
